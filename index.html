@@ -10,12 +10,20 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; margin: 0; -webkit-tap-highlight-color: transparent; }
-    ::-webkit-scrollbar { width: 0px; }
+    body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; transition: background-color 0.3s, color 0.3s; }
+    ::-webkit-scrollbar { width: 0px; background: transparent; }
     @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    .modal-backdrop { animation: fadeIn 0.3s ease-out forwards; }
     .modal-content { animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-    .fade-in { animation: fadeIn 0.3s ease-out forwards; }
+    .tab-active { color: #f97316; } /* Laranja da imagem */
+    .tab-inactive { color: #1c1c1e; } /* Preto da imagem */
+    .switch { position: relative; display: inline-block; width: 50px; height: 28px; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #e2e8f0; transition: .4s; border-radius: 34px; }
+    .slider:before { position: absolute; content: ""; height: 22px; width: 22px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    input:checked + .slider { background-color: #f97316; }
+    input:checked + .slider:before { transform: translateX(22px); }
   </style>
 </head>
 <body>
@@ -25,30 +33,32 @@
     const { useState, useEffect, useRef } = React;
 
     const fmt = (v) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(v || 0);
-    const todayStr = () => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    };
+    const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
     const MESES = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
 
     const Icons = {
-      Resumo: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>,
-      Diarios: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
-      Lancamentos: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>,
-      Menu: <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>,
-      Plus: <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Saldos: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>,
+      Totais: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>,
+      Tags: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/></svg>,
+      Menu: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>,
+      Plus: <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,
+      Edit: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+      Settings: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>,
+      Calendar: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+      D: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><circle cx="12" cy="12" r="10"/><path d="M12 8a3 3 0 0 1 3 3v2a3 3 0 0 1-3 3H9V8h3z" strokeWidth="2"/></svg>,
+      C: <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><circle cx="12" cy="12" r="10"/><path d="M14 8.5A2.5 2.5 0 0 0 11.5 6h-1A2.5 2.5 0 0 0 8 8.5v7A2.5 2.5 0 0 0 10.5 18h1a2.5 2.5 0 0 0 2.5-2.5" strokeWidth="2" fill="none"/></svg>
     };
 
-    const BottomSheet = ({ title, isOpen, onClose, children }) => {
+    const BottomSheet = ({ title, isOpen, onClose, children, modoEscuro }) => {
       if (!isOpen) return null;
       return (
-        <div className="fixed inset-0 z-50 flex items-end justify-center fade-in" style={{ background: "rgba(15, 23, 42, 0.5)", backdropFilter: "blur(4px)" }}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center modal-backdrop" style={{ background: "rgba(15, 23, 42, 0.4)", backdropFilter: "blur(4px)" }}>
           <div className="absolute inset-0" onClick={onClose}></div>
-          <div className="bg-white w-full max-w-md rounded-t-[32px] p-6 pb-12 shadow-2xl modal-content relative max-h-[90vh] overflow-y-auto">
-            <div className="w-12 h-1.5 bg-slate-200 rounded-full mx-auto mb-6"></div>
+          <div className={`${modoEscuro ? 'bg-slate-900 border-t border-slate-700' : 'bg-white'} w-full max-w-md rounded-t-[32px] p-6 pb-12 shadow-2xl modal-content relative max-h-[90vh] overflow-y-auto`}>
+            <div className={`w-12 h-1.5 ${modoEscuro ? 'bg-slate-700' : 'bg-slate-200'} rounded-full mx-auto mb-6`}></div>
             <div className="flex justify-between items-center mb-6">
-              <h3 className="text-xl font-black text-slate-800">{title}</h3>
-              <button onClick={onClose} className="w-8 h-8 bg-slate-100 rounded-full flex items-center justify-center text-slate-500">✕</button>
+              <h3 className={`text-xl font-bold ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{title}</h3>
+              <button onClick={onClose} className={`w-8 h-8 ${modoEscuro ? 'bg-slate-800 hover:bg-slate-700' : 'bg-slate-100 hover:bg-slate-200'} rounded-full flex items-center justify-center text-slate-500`}>✕</button>
             </div>
             {children}
           </div>
@@ -61,34 +71,38 @@
       const [modal, setModal] = useState(null); 
       const [loaded, setLoaded] = useState(false);
       
-      const [config, setConfig] = useState({ renda: 10000, custosFixos: 5000, metaInvestimento: 2000, mesAtual: new Date().getMonth(), anoAtual: new Date().getFullYear() });
+      const [config, setConfig] = useState({ renda: 10000, custosFixos: 5000, metaInvestimento: 2000, mesAtual: new Date().getMonth(), anoAtual: new Date().getFullYear(), modoEscuro: false });
       const [lancamentos, setLancamentos] = useState([]);
       const [gastosPrevistos, setGastosPrevistos] = useState([]);
       const [valorSimulacao, setValorSimulacao] = useState("");
+      const [tags, setTags] = useState(['Alimentação', 'Mercado', 'Transporte', 'Lazer', 'Geral', 'Ananindeua']);
 
       useEffect(() => {
-        const savedData = localStorage.getItem("charles_premium_v2");
-        if (savedData) {
-          const parsed = JSON.parse(savedData);
-          if (parsed.config) setConfig(parsed.config);
-          if (parsed.lancamentos) setLancamentos(parsed.lancamentos);
-          if (parsed.gastosPrevistos) setGastosPrevistos(parsed.gastosPrevistos);
-        }
-        setLoaded(true);
+        try {
+          const savedData = localStorage.getItem("charles_premium_v2");
+          if (savedData) {
+            const parsed = JSON.parse(savedData);
+            if (parsed.config) setConfig(parsed.config);
+            if (parsed.lancamentos) setLancamentos(parsed.lancamentos);
+            if (parsed.gastosPrevistos) setGastosPrevistos(parsed.gastosPrevistos);
+            if (parsed.tags) setTags(parsed.tags);
+          }
+        } catch (e) { console.warn("Memória bloqueada. Iniciando limpo."); }
+        finally { setLoaded(true); }
       }, []);
 
       useEffect(() => {
         if (loaded) {
-          localStorage.setItem("charles_premium_v2", JSON.stringify({ config, lancamentos, gastosPrevistos }));
+          try { localStorage.setItem("charles_premium_v2", JSON.stringify({ config, lancamentos, gastosPrevistos, tags })); }
+          catch (e) { console.warn("Erro ao gravar na memória."); }
         }
-      }, [config, lancamentos, gastosPrevistos, loaded]);
+      }, [config, lancamentos, gastosPrevistos, tags, loaded]);
 
-      const { mesAtual, anoAtual, renda, custosFixos, metaInvestimento } = config;
-      const dataHoje = new Date();
-      const isMesAtual = dataHoje.getMonth() === mesAtual && dataHoje.getFullYear() === anoAtual;
-      
+      const { mesAtual, anoAtual, renda, custosFixos, metaInvestimento, modoEscuro } = config;
       const diasNoMes = new Date(anoAtual, mesAtual + 1, 0).getDate();
-      const diaAtual = isMesAtual ? dataHoje.getDate() : diasNoMes;
+      const hoje = new Date();
+      const isMesAtual = hoje.getMonth() === mesAtual && hoje.getFullYear() === anoAtual;
+      const diaAtual = isMesAtual ? hoje.getDate() : diasNoMes;
       const diasRestantes = Math.max(1, diasNoMes - diaAtual + 1);
 
       const orcamentoLivre = renda - custosFixos - metaInvestimento;
@@ -104,8 +118,7 @@
       const diarioAjustado = saldoRestante / diasRestantes;
 
       const metaAteHoje = diarioIdeal * diaAtual;
-      const gastosAteHoje = gastosMes.filter(l => new Date(l.data + "T00:00:00").getDate() <= diaAtual).reduce((acc, l) => acc + l.valor, 0);
-      const economizadoValor = metaAteHoje - gastosAteHoje;
+      const economizadoValor = metaAteHoje - totalGasto;
       const percentualEconomizado = metaAteHoje > 0 ? Math.min(100, Math.round((Math.abs(economizadoValor) / metaAteHoje) * 100)) : 0;
 
       const performanceDias = [];
@@ -134,28 +147,31 @@
       const hojeRef = useRef(null);
       useEffect(() => { if (tab === 'diarios' && hojeRef.current) setTimeout(() => hojeRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100); }, [tab]);
 
-      if (!loaded) return <div className="min-h-screen bg-slate-50 flex items-center justify-center font-bold text-slate-400">Carregando...</div>;
+      if (!loaded) return <div className={`min-h-screen ${modoEscuro ? 'bg-slate-950' : 'bg-slate-50'} flex items-center justify-center font-bold text-slate-400`}>Carregando App do Charles...</div>;
 
       return (
-        <div className="max-w-md mx-auto min-h-screen bg-slate-50 relative pb-28">
+        <div className={`max-w-md mx-auto min-h-screen ${modoEscuro ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'} relative pb-28`}>
           
-          <div className="sticky top-0 z-10 bg-white/90 backdrop-blur-xl border-b border-slate-100 pt-8 pb-4 px-6 shadow-sm">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-[12px] bg-slate-900 flex items-center justify-center shadow-lg relative overflow-hidden">
-                <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/30 to-cyan-400/30"></div>
-                <span className="font-black text-transparent bg-clip-text bg-gradient-to-br from-indigo-200 to-cyan-200 text-xl relative z-10">C.</span>
+          <div className={`sticky top-0 z-10 ${modoEscuro ? 'bg-slate-950/90 border-slate-800' : 'bg-white/90 border-slate-100'} backdrop-blur-xl border-b pt-8 pb-4 px-6 shadow-sm`}>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-[12px] bg-slate-900 flex items-center justify-center shadow-lg relative overflow-hidden border border-slate-800">
+                  <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/30 to-cyan-400/30"></div>
+                  <span className="font-black text-transparent bg-clip-text bg-gradient-to-br from-indigo-200 to-cyan-200 text-xl relative z-10">C.</span>
+                </div>
+                <div>
+                  <p className={`font-extrabold ${modoEscuro ? 'text-white' : 'text-slate-800'} text-lg leading-none tracking-tight`}>app do charles</p>
+                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">Gestão Financeira</p>
+                </div>
               </div>
-              <div>
-                <p className="font-extrabold text-slate-800 text-lg leading-none tracking-tight">app do charles</p>
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-0.5">Gestão Financeira</p>
-              </div>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${modoEscuro ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'}`}>👤</div>
             </div>
             
             <div className="flex items-center justify-center gap-6 pt-2">
               <button className="text-slate-400 p-2 active:scale-75 transition-transform" onClick={() => setConfig({...config, mesAtual: mesAtual === 0 ? 11 : mesAtual - 1})}>‹</button>
               <div className="text-center flex flex-col items-center">
-                {isMesAtual && <span className="text-[10px] text-red-500 font-bold flex items-center gap-1 mb-0.5">📅 DIA {diaAtual}</span>}
-                <span className="font-black text-slate-800 text-lg tracking-tight capitalize">{MESES[mesAtual]}/{String(anoAtual).slice(2)}</span>
+                {isMesAtual && <span className="text-[10px] text-orange-500 font-bold flex items-center gap-1 mb-0.5">📅 DIA {diaAtual}</span>}
+                <span className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} text-lg tracking-tight capitalize`}>{MESES[mesAtual]}/{String(anoAtual).slice(2)}</span>
               </div>
               <button className="text-slate-400 p-2 active:scale-75 transition-transform" onClick={() => setConfig({...config, mesAtual: mesAtual === 11 ? 0 : mesAtual + 1})}>›</button>
             </div>
@@ -163,10 +179,10 @@
 
           <div className="px-4 py-5 fade-in">
             {tab === "resumo" && (
-              <div className="bg-white rounded-[32px] shadow-sm border border-slate-100 overflow-hidden divide-y divide-slate-100">
-                <div className="p-5 flex justify-between items-center bg-slate-50/50">
+              <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-[32px] shadow-sm border overflow-hidden divide-y divide-slate-100 ${modoEscuro ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                <div className={`p-5 flex justify-between items-center ${modoEscuro ? 'bg-slate-900/50' : 'bg-slate-50/50'}`}>
                   <div>
-                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Performance</p>
+                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Performance ✓⚠️✕C</p>
                     <div className="flex gap-1.5">{performanceDias.map((p, idx) => (<div key={idx} className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black border ${p.bg} ${p.text} ${p.border}`}>{p.icon}</div>))}</div>
                   </div>
                 </div>
@@ -175,7 +191,7 @@
                     <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Economizado</p>
                     <div className="flex items-center gap-1.5">
                       <div className="w-4 h-4 bg-[#dcfce7] border border-[#4ade80] text-[#166534] rounded-sm flex items-center justify-center text-[8px] font-bold">E</div>
-                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div className={`h-full rounded-full ${economizadoValor >= 0 ? 'bg-emerald-400' : 'bg-red-400'}`} style={{width: `${percentualEconomizado}%`}}></div></div>
+                      <div className="flex-1 h-1.5 ${modoEscuro ? 'bg-slate-800' : 'bg-slate-100'} rounded-full overflow-hidden"><div className={`h-full rounded-full ${economizadoValor >= 0 ? 'bg-emerald-400' : 'bg-red-400'}`} style={{width: `${percentualEconomizado}%`}}></div></div>
                       <div className="w-4 h-4 bg-[#dcfce7] border border-[#4ade80] text-[#166534] rounded-full flex items-center justify-center text-[8px] font-bold">✓</div>
                     </div>
                   </div>
@@ -184,7 +200,7 @@
                     <p className="text-[10px] text-slate-500 font-medium mb-0.5">{economizadoValor >= 0 ? "Sobrou dinheiro" : "Passou do ideal"}</p>
                   </div>
                 </div>
-                <div className="p-5 flex justify-between items-center bg-slate-50/50">
+                <div className={`p-5 flex justify-between items-center ${modoEscuro ? 'bg-slate-900/50' : 'bg-slate-50/50'}`}>
                   <div>
                     <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Custo de vida</p>
                     <div className="flex gap-1.5">
@@ -194,19 +210,19 @@
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-black text-slate-800">{fmt(custosFixos + metaInvestimento)}</p>
+                    <p className={`text-sm font-black ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{fmt(custosFixos + metaInvestimento)}</p>
                   </div>
                 </div>
-                <div className="p-5 flex justify-between items-center cursor-pointer hover:bg-slate-50 transition-colors" onClick={() => setModal('simulador')}>
+                <div className="p-5 flex justify-between items-center cursor-pointer ${modoEscuro ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'} transition-colors" onClick={() => setModal('simulador')}>
                   <div>
-                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Diário médio</p>
+                    <p className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-2">Diário médio D/27</p>
                     <div className="flex items-center gap-1.5">
                       <div className="w-5 h-5 rounded-full bg-red-100 border border-red-300 text-red-600 flex items-center justify-center text-[9px] font-black">D</div>
                       <span className="text-[10px] text-slate-400 font-bold">/{diasRestantes} dias</span>
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className={`text-2xl font-black ${diarioAjustado < 0 ? 'text-red-500' : 'text-slate-800'}`}>{fmt(diarioAjustado)}</p>
+                    <p className={`text-2xl font-black ${diarioAjustado < 0 ? 'text-red-500' : (modoEscuro ? 'text-white' : 'text-slate-800')}`}>{fmt(diarioAjustado)}</p>
                     <p className="text-[10px] font-bold text-slate-400">↺ {fmt(diarioIdeal)}</p>
                   </div>
                 </div>
@@ -214,71 +230,76 @@
             )}
 
             {tab === "diarios" && (
-              <div className="bg-white rounded-[32px] shadow-sm border border-slate-100 overflow-hidden pb-4">
-                <div className="bg-slate-50 flex items-center sticky top-0 border-b border-slate-100 z-10">
+              <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-[32px] shadow-sm border overflow-hidden pb-4 divide-y divide-slate-50 ${modoEscuro ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                <div className={`${modoEscuro ? 'bg-slate-900' : 'bg-slate-50'} flex items-center sticky top-0 border-b z-10 ${modoEscuro ? 'border-slate-800' : 'border-slate-100'}`}>
                   <div className="w-[20%] px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest">Dia</div>
                   <div className="w-[40%] px-2 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><span className="w-3.5 h-3.5 rounded-full border border-red-400 text-red-500 flex items-center justify-center text-[7px]">D</span> Diários</div>
-                  <div className="w-[40%] px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right flex justify-end">Saldos</div>
+                  <div className="w-[40%] px-4 py-3 text-[10px] font-black text-slate-400 uppercase tracking-widest text-right flex justify-end items-center gap-1">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg> Saldos
+                  </div>
                 </div>
-                <div className="divide-y divide-slate-50">
-                  {Array.from({length: diasNoMes}).map((_, i) => {
-                    const d = i + 1;
-                    const isHoje = d === diaAtual && isMesAtual;
-                    const isFuturo = (d > diaAtual && isMesAtual) || (!isMesAtual && anoAtual >= new Date().getFullYear() && mesAtual > new Date().getMonth());
-                    const isPassado = !isHoje && !isFuturo;
-                    const gastosNoDia = gastosMes.filter(l => new Date(l.data+"T00:00:00").getDate() === d).reduce((s,l)=>s+l.valor,0);
-                    const saldoDia = (diarioIdeal * d) - gastosMes.filter(l => new Date(l.data+"T00:00:00").getDate() <= d).reduce((s,l)=>s+l.valor,0);
-                    
-                    let saldoBg = saldoDia >= 0 ? 'bg-[#34d399]' : 'bg-[#f87171]';
-                    let saldoText = 'text-white';
-                    if (isFuturo) {
-                      if (diarioAjustado >= 0) saldoBg = 'bg-[#2dd4bf]';
-                      else { saldoBg = 'bg-[#fca5a5]'; saldoText = 'text-red-900'; }
-                    }
+                {Array.from({length: diasNoMes}).map((_, i) => {
+                  const d = i + 1;
+                  const isHoje = d === diaAtual && isMesAtual;
+                  const isFuturo = (d > diaAtual && isMesAtual) || (!isMesAtual && anoAtual >= new Date().getFullYear() && mesAtual > new Date().getMonth());
+                  const isPassado = !isHoje && !isFuturo;
+                  const gastosNoDia = gastosMes.filter(l => new Date(l.data+"T00:00:00").getDate() === d).reduce((s,l)=>s+l.valor,0);
+                  const saldoDia = (diarioIdeal * d) - gastosMes.filter(l => new Date(l.data+"T00:00:00").getDate() <= d).reduce((s,l)=>s+l.valor,0);
+                  
+                  let saldoBg = saldoDia >= 0 ? 'bg-[#34d399]' : 'bg-[#f87171]';
+                  let saldoText = 'text-white';
+                  if (isFuturo) {
+                    if (diarioAjustado >= 0) saldoBg = 'bg-[#2dd4bf]';
+                    else { saldoBg = 'bg-[#fca5a5]'; saldoText = 'text-red-900'; }
+                  }
 
-                    return (
-                      <div key={d} ref={isHoje ? hojeRef : null} onClick={() => { if(!isFuturo) setModal('lancamento') }} className="flex items-stretch min-h-[48px] cursor-pointer hover:bg-slate-50">
-                        <div className="w-[20%] px-2 py-3 flex justify-center relative">
-                          {isPassado && saldoDia >= 0 && <div className="absolute top-0 left-0 border-t-[6px] border-l-[6px] border-emerald-400 border-r-[6px] border-r-transparent border-b-[6px] border-b-transparent"></div>}
-                          <div className={`flex items-center gap-1.5 ${isHoje ? 'bg-slate-900 text-white rounded px-2' : ''}`}><span className={`text-sm font-bold ${isHoje ? 'text-white' : isFuturo ? 'text-slate-300' : 'text-slate-700'}`}>{d}</span>{isHoje && <span className="text-[10px] text-emerald-400 font-bold">✓</span>}</div>
+                  return (
+                    <div key={d} ref={isHoje ? hojeRef : null} onClick={() => { if(!isFuturo) setModal('lancamento') }} className={`flex items-stretch min-h-[48px] cursor-pointer ${modoEscuro ? 'hover:bg-slate-800' : 'hover:bg-slate-50'} transition-colors ${isHoje ? (modoEscuro ? 'bg-slate-800/50' : 'bg-slate-50/50') : ''}`}>
+                      <div className="w-[20%] px-2 py-3 flex justify-center relative items-center">
+                        {isPassado && saldoDia >= 0 && <div className="absolute top-0 left-0 border-t-[6px] border-l-[6px] border-emerald-400 border-r-[6px] border-r-transparent border-b-[6px] border-b-transparent"></div>}
+                        <div className={`flex items-center gap-1.5 ${isHoje ? 'bg-slate-900 text-white rounded px-2' : ''}`}>
+                          <span className={`text-sm font-bold ${isHoje ? 'text-white' : isFuturo ? 'text-slate-300' : (modoEscuro ? 'text-slate-300' : 'text-slate-700')}`}>{d}</span>{isHoje && <span className="text-[10px] text-emerald-400 font-bold">✓</span>}
                         </div>
-                        <div className="w-[40%] px-2 py-3 flex items-center justify-between">
-                          <div className="w-6 flex justify-center">{gastosNoDia > 0 && !isFuturo && <span className="w-4 h-4 rounded-full border border-red-400 text-red-500 flex items-center justify-center text-[9px] font-bold">D</span>}</div>
-                          <span className={`text-xs font-semibold ${gastosNoDia > 0 ? 'text-slate-600' : 'text-slate-300'}`}>{isFuturo ? "R$ 0,00" : (gastosNoDia > 0 ? fmt(gastosNoDia) : "R$ 0,00")}</span>
-                        </div>
-                        <div className={`w-[40%] px-4 flex items-center justify-end ${saldoBg}`}><span className={`text-xs font-bold ${saldoText}`}>{isFuturo ? fmt(diarioAjustado) : fmt(saldoDia)}</span></div>
                       </div>
-                    );
-                  })}
-                </div>
+                      <div className="w-[40%] px-2 py-3 flex items-center justify-between">
+                        <div className="w-6 flex justify-center items-center gap-1">
+                          {gastosNoDia > 0 && !isFuturo && <span className="w-4 h-4 rounded-full border border-red-400 text-red-500 flex items-center justify-center text-[9px] font-bold">D</span>}
+                          {isPassado && gastosNoDia > 0 && <span className="text-[10px] text-emerald-400 font-bold">✓</span>}
+                        </div>
+                        <span className={`text-xs font-semibold ${gastosNoDia > 0 ? (modoEscuro ? 'text-slate-300' : 'text-slate-600') : 'text-slate-300'}`}>{isFuturo ? "R$ 0,00" : (gastosNoDia > 0 ? fmt(gastosNoDia) : "R$ 0,00")}</span>
+                      </div>
+                      <div className={`w-[40%] px-4 flex items-center justify-end ${saldoBg}`}><span className={`text-xs font-bold ${saldoText}`}>{isFuturo ? fmt(diarioAjustado) : fmt(saldoDia)}</span></div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
             {tab === "lancamentos" && (
               <div className="space-y-6">
-                <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-                  <p className="text-sm font-black text-slate-800 mb-4">Resumo do Mês</p>
+                <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl p-6 border shadow-sm`}>
+                  <p className={`text-sm font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} mb-4`}>Resumo do Mês</p>
                   <div className="space-y-3">
-                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Orçamento Livre</span><span className="font-bold text-emerald-600">{fmt(orcamentoLivre)}</span></div>
-                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Gastos Realizados</span><span className="font-bold text-red-500">- {fmt(totalGasto)}</span></div>
-                    <div className="pt-3 border-t border-slate-100 flex justify-between items-center"><span className="font-black text-slate-800">Saldo Restante</span><span className={`font-black text-lg ${saldoRestante >= 0 ? 'text-indigo-600' : 'text-red-500'}`}>{fmt(saldoRestante)}</span></div>
+                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Orçamento Livre Total</span><span className="font-bold text-emerald-600">{fmt(orcamentoLivre)}</span></div>
+                    <div className="flex justify-between items-center text-sm"><span className="text-slate-500 font-medium">Gastos Variáveis Realizados</span><span className="font-bold text-red-500">- {fmt(totalGasto)}</span></div>
+                    <div className={`pt-3 border-t ${modoEscuro ? 'border-slate-800' : 'border-slate-100'} flex justify-between items-center`}><span className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>Saldo Restante</span><span className={`font-black text-lg ${saldoRestante >= 0 ? 'text-indigo-600' : 'text-red-500'}`}>{fmt(saldoRestante)}</span></div>
                   </div>
                 </div>
-                <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm">
-                  <p className="text-sm font-black text-slate-800 mb-4">Gastos por Categoria</p>
+                <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl p-6 border shadow-sm`}>
+                  <p className={`text-sm font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} mb-4`}>Gastos por Categoria / Tags</p>
                   <div className="space-y-4">
                     {tagsOrdenadas.length > 0 ? tagsOrdenadas.map(([tag, valor]) => (
-                      <div key={tag}><div className="flex justify-between text-sm mb-1"><span className="font-bold text-slate-700">{tag}</span><span className="font-bold text-slate-800">{fmt(valor)}</span></div><div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-indigo-500 rounded-full" style={{width: `${Math.min(100, (valor/totalGasto)*100)}%`}}></div></div></div>
+                      <div key={tag}><div className="flex justify-between text-sm mb-1"><span className="font-bold text-slate-700">{tag}</span><span className={`font-bold ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{fmt(valor)}</span></div><div className={`w-full h-2 ${modoEscuro ? 'bg-slate-800' : 'bg-slate-100'} rounded-full overflow-hidden`}><div className="h-full bg-indigo-500 rounded-full" style={{width: `${Math.min(100, (valor/totalGasto)*100)}%`}}></div></div><p className="text-[10px] font-bold text-slate-400 mt-1 text-right">{((valor/totalGasto)*100).toFixed(1)}%</p></div>
                     )) : <p className="text-center text-slate-400 text-xs font-medium">Nenhum gasto.</p>}
                   </div>
                 </div>
                 <div>
-                  <p className="text-sm font-black text-slate-800 px-2 mb-3">Histórico de Lançamentos</p>
+                  <p className={`text-sm font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} px-2 mb-3`}>Histórico de Lançamentos</p>
                   <div className="space-y-3">
                     {gastosMes.sort((a,b)=>b.data.localeCompare(a.data)).map(l => (
-                      <div key={l.id} className="bg-white rounded-2xl p-4 border border-slate-100 flex items-center justify-between shadow-sm">
-                        <div className="flex items-center gap-3"><div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${l.cartao ? 'bg-purple-100 text-purple-600' : 'bg-red-100 text-red-600'}`}>{l.cartao ? 'C' : 'D'}</div><div><p className="text-sm font-bold text-slate-800">{l.descricao}</p><p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5">{l.data.split("-").reverse().join("/")} • {l.tag || 'Geral'}</p></div></div>
-                        <div className="text-right"><p className="font-black text-sm text-slate-800">- {fmt(l.valor)}</p><button onClick={() => handleDeleteLancamento(l.id)} className="text-[10px] text-red-400 font-bold uppercase mt-1">Apagar</button></div>
+                      <div key={l.id} className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-2xl p-4 border flex items-center justify-between shadow-sm`}>
+                        <div className="flex items-center gap-3"><div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${l.cartao ? 'bg-purple-100 text-purple-600' : 'bg-red-100 text-red-600'}`}>{l.cartao ? 'C' : 'D'}</div><div><p className={`text-sm font-bold ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{l.descricao}</p><p className="text-[10px] font-bold text-slate-400 uppercase mt-0.5">{l.data.split("-").reverse().join("/")} • {l.tag || 'Outros'}</p></div></div>
+                        <div className="text-right"><p className={`font-black text-sm ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>- {fmt(l.valor)}</p><button onClick={() => handleDeleteLancamento(l.id)} className="text-[10px] text-slate-400 font-bold uppercase mt-1">Apagar</button></div>
                       </div>
                     ))}
                     {gastosMes.length === 0 && <p className="text-center text-slate-400 text-xs font-medium py-4">Sua lista está limpa.</p>}
@@ -288,19 +309,26 @@
             )}
 
             {tab === "menu" && (
-              <div className="space-y-4">
-                <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm flex flex-col items-center py-8">
-                  <div className="w-20 h-20 rounded-[20px] bg-slate-900 flex items-center justify-center relative overflow-hidden mb-4 shadow-lg"><div className="absolute inset-0 bg-gradient-to-br from-indigo-500/20 to-cyan-400/20"></div><span className="font-black text-transparent bg-clip-text bg-gradient-to-br from-indigo-300 to-cyan-300 text-4xl relative z-10">C.</span></div>
-                  <h3 className="font-black text-slate-800 text-xl">Charles</h3>
+              <div className="space-y-4 pb-12">
+                <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl p-6 border shadow-sm`}>
+                  <p className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} text-lg pb-3 border-b ${modoEscuro ? 'border-slate-800' : 'border-slate-100'}`}>Configurações Básicas</p>
+                  <div className="space-y-4 pt-4">
+                    <div><label className="text-[10px] font-black text-slate-400 uppercase block mb-2 tracking-widest">Renda Total (R$)</label><input type="number" value={renda} onChange={e=>setConfig({...config, renda: Number(e.target.value)})} className={`w-full ${modoEscuro ? 'bg-slate-800' : 'bg-slate-50'} rounded-2xl px-5 py-4 font-bold outline-none ${modoEscuro ? 'text-white' : 'text-slate-800'} focus:ring-2 focus:ring-orange-500`} /></div>
+                    <div><label className="text-[10px] font-black text-slate-400 uppercase block mb-2 tracking-widest">Custos Fixos Totais (R$)</label><input type="number" value={custosFixos} onChange={e=>setConfig({...config, custosFixos: Number(e.target.value)})} className={`w-full ${modoEscuro ? 'bg-slate-800' : 'bg-slate-50'} rounded-2xl px-5 py-4 font-bold outline-none ${modoEscuro ? 'text-white' : 'text-slate-800'} focus:ring-2 focus:ring-orange-500`} /></div>
+                    <div><label className="text-[10px] font-black text-slate-400 uppercase block mb-2 tracking-widest">Metas / Reserva Mensal (R$)</label><input type="number" value={metaInvestimento} onChange={e=>setConfig({...config, metaInvestimento: Number(e.target.value)})} className={`w-full ${modoEscuro ? 'bg-slate-800' : 'bg-slate-50'} rounded-2xl px-5 py-4 font-bold outline-none ${modoEscuro ? 'text-white' : 'text-slate-800'} focus:ring-2 focus:ring-orange-500`} /></div>
+                  </div>
                 </div>
-                <div className="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
-                  <button onClick={() => setTab("previsao")} className="w-full p-5 flex items-center justify-between border-b border-slate-50 hover:bg-slate-50"><span className="font-bold text-slate-700">Previsão de diário</span><span className="text-slate-300 font-bold">›</span></button>
-                </div>
-                <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4">
-                  <p className="font-black text-slate-800 text-lg border-b border-slate-50 pb-3">Configurações</p>
-                  <div><label className="text-[10px] font-black text-slate-400 uppercase block mb-2">Renda Total (R$)</label><input type="number" value={config.renda} onChange={e=>setConfig({...config, renda: Number(e.target.value)})} className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-bold outline-none text-slate-800" /></div>
-                  <div><label className="text-[10px] font-black text-slate-400 uppercase block mb-2">Custo Fixo (R$)</label><input type="number" value={config.custosFixos} onChange={e=>setConfig({...config, custosFixos: Number(e.target.value)})} className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-bold outline-none text-slate-800" /></div>
-                  <div><label className="text-[10px] font-black text-slate-400 uppercase block mb-2">Metas (R$)</label><input type="number" value={config.metaInvestimento} onChange={e=>setConfig({...config, metaInvestimento: Number(e.target.value)})} className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-bold outline-none text-slate-800" /></div>
+                <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl border shadow-sm divide-y ${modoEscuro ? 'divide-slate-800' : 'divide-slate-100'}`}>
+                  <button onClick={() => setTab("previsao")} className={`w-full p-5 flex items-center justify-between ${modoEscuro ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'} transition-colors`}>
+                    <div className="flex items-center gap-3"><div className="text-orange-500">{Icons.D}</div><span className={`font-bold ${modoEscuro ? 'text-white' : 'text-slate-700'}`}>Previsão de diário D/27</span></div><span className="text-slate-300 font-bold">›</span>
+                  </button>
+                  <button onClick={() => setTab("tags")} className={`w-full p-5 flex items-center justify-between ${modoEscuro ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50'} transition-colors`}>
+                    <div className="flex items-center gap-3"><div className="text-orange-500">{Icons.Tags}</div><span className={`font-bold ${modoEscuro ? 'text-white' : 'text-slate-700'}`}>Minhas Tags</span></div><span className="text-slate-300 font-bold">›</span>
+                  </button>
+                  <div className="w-full p-5 flex items-center justify-between">
+                    <div className="flex items-center gap-3"><div className={`w-8 h-8 rounded-full ${modoEscuro ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'} flex items-center justify-center`}>◑</div><span className={`font-bold ${modoEscuro ? 'text-white' : 'text-slate-700'}`}>Modo Escuro</span></div>
+                    <label className="switch"><input type="checkbox" checked={modoEscuro} onChange={e => setConfig({...config, modoEscuro: e.target.checked})} /><span className="slider"></span></label>
+                  </div>
                 </div>
               </div>
             )}
@@ -308,77 +336,121 @@
             {tab === "previsao" && (
               <div className="space-y-4 fade-in pb-32">
                 <div className="flex items-center justify-between mb-6">
-                  <button onClick={() => setTab("menu")} className="text-indigo-600 font-bold flex items-center gap-1">← Menu</button>
-                  <h2 className="font-black text-slate-800 text-lg">Previsão de diário</h2>
-                  <button onClick={() => setModal("add_prev")} className="text-indigo-600 text-2xl font-bold">+</button>
+                  <button onClick={() => setTab("menu")} className="text-orange-600 font-bold flex items-center gap-1">← Menu</button>
+                  <h2 className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} text-lg`}>Previsão de diário D/27</h2>
+                  <button onClick={() => setModal("add_prev")} className="text-orange-600 text-2xl font-bold">+</button>
                 </div>
                 {gastosPrevistos.length === 0 ? (
-                  <div className="text-center py-16 bg-white rounded-3xl border border-slate-100 shadow-sm">
+                  <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl p-6 border text-center shadow-sm`}>
                     <p className="text-slate-400 text-xs px-10 font-medium">Adicione seus gastos mensais aproximados para calcular a previsão.</p>
                   </div>
                 ) : (
-                  <div className="bg-white rounded-3xl border border-slate-100 shadow-sm divide-y divide-slate-50">
+                  <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl border shadow-sm divide-y ${modoEscuro ? 'divide-slate-800' : 'divide-slate-50'}`}>
                     {gastosPrevistos.map((g) => (
-                      <div key={g.id} className="p-5 flex justify-between items-center text-sm"><span className="font-bold text-slate-600">{g.nome}</span><div className="flex items-center gap-4"><span className="font-black text-slate-800">{fmt(g.valor)}</span><button onClick={() => handleDeletePrev(g.id)} className="text-slate-300 hover:text-red-500">✕</button></div></div>
+                      <div key={g.id} className="p-5 flex justify-between items-center text-sm"><span className="font-bold text-slate-600">{g.nome}</span><div className="flex items-center gap-4"><span className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{fmt(g.valor)}</span><button onClick={() => handleDeletePrev(g.id)} className="text-slate-300 hover:text-red-500">✕</button></div></div>
                     ))}
                   </div>
                 )}
-                <div className="fixed bottom-24 left-4 right-4 max-w-md mx-auto bg-slate-100 p-6 rounded-3xl space-y-3 border border-slate-200 shadow-sm">
-                  <div className="flex justify-between items-center"><span className="text-[11px] font-black text-slate-500 uppercase">Total mensal</span><span className="font-bold text-slate-800">{fmt(gastosPrevistos.reduce((s,g)=>s+g.valor,0))}</span></div>
-                  <div className="flex justify-between items-center border-b border-slate-200 pb-3"><span className="text-[11px] font-black text-slate-500 uppercase">Dividido por</span><span className="font-bold text-slate-800">{diasNoMes} dias</span></div>
-                  <div className="flex justify-between items-center pt-2"><span className="font-black text-slate-800">Previsão diário</span><span className="text-xl font-black text-slate-800">{fmt(gastosPrevistos.reduce((s,g)=>s+g.valor,0)/diasNoMes)}</span></div>
+                <div className={`fixed bottom-24 left-4 right-4 max-w-md mx-auto ${modoEscuro ? 'bg-slate-800/80' : 'bg-slate-100'} p-6 rounded-3xl space-y-3 border ${modoEscuro ? 'border-slate-700' : 'border-slate-200'} shadow-sm`}>
+                  <div className="flex justify-between items-center"><span className="text-[11px] font-black text-slate-500 uppercase tracking-widest">Total mensal</span><span className={`font-bold ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{fmt(gastosPrevistos.reduce((s,g)=>s+g.valor,0))}</span></div>
+                  <div className="flex justify-between items-center border-b ${modoEscuro ? 'border-slate-700' : 'border-slate-200'} pb-3"><span className="text-[11px] font-black text-slate-500 uppercase tracking-widest">Dividido por</span><span className={`font-bold ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{diasNoMes} dias</span></div>
+                  <div className="flex justify-between items-center pt-2"><span className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>Previsão diário</span><span className={`text-xl font-black ${modoEscuro ? 'text-white' : 'text-slate-800'}`}>{fmt(gastosPrevistos.reduce((s,g)=>s+g.valor,0)/diasNoMes)}</span></div>
                 </div>
               </div>
             )}
-          </div>
 
-          <button onClick={() => setModal('lancamento')} className="fixed bottom-[88px] right-6 w-14 h-14 rounded-[18px] bg-slate-900 text-white flex items-center justify-center shadow-lg active:scale-90 transition-transform z-40 border border-slate-700">{Icons.Plus}</button>
-
-          <div className="fixed bottom-0 w-full max-w-md bg-white/90 backdrop-blur-lg border-t border-slate-100 pb-safe z-40">
-            <div className="flex justify-between items-center px-6 py-3">
-              <button onClick={() => setTab('resumo')} className={`flex flex-col items-center ${tab === 'resumo' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Resumo}<span className="text-[9px] font-black uppercase mt-1">Resumo</span></button>
-              <button onClick={() => setTab('diarios')} className={`flex flex-col items-center ${tab === 'diarios' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Diarios}<span className="text-[9px] font-black uppercase mt-1">Diários</span></button>
-              <div className="w-10"></div>
-              <button onClick={() => setTab('lancamentos')} className={`flex flex-col items-center ${tab === 'lancamentos' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Lancamentos}<span className="text-[9px] font-black uppercase mt-1">Lançam.</span></button>
-              <button onClick={() => setTab('menu')} className={`flex flex-col items-center ${tab === 'menu' || tab === 'previsao' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Menu}<span className="text-[9px] font-black uppercase mt-1">Menu</span></button>
-            </div>
-            <div className="h-4"></div> 
-          </div>
-
-          <BottomSheet title="Check-in Diário" isOpen={modal === 'lancamento'} onClose={() => setModal(null)}>
-            <form onSubmit={(e) => {
-              e.preventDefault(); const fd = new FormData(e.target);
-              handleAddLancamento({ tipo: 'variavel', descricao: fd.get('descricao'), tag: fd.get('tag') || 'Outros', valor: fd.get('valor'), data: fd.get('data'), cartao: fd.get('cartao') === 'on' });
-            }} className="space-y-4">
-              <div><input name="descricao" autoFocus required placeholder="O que foi? (Ex: Mercado)" className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-              <div><input name="tag" placeholder="Categoria (Ex: Lazer)" className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-indigo-500" /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <input name="valor" type="number" step="0.01" required placeholder="Valor R$ 0,00" className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-black outline-none focus:ring-2 focus:ring-indigo-500" />
-                <input name="data" type="date" defaultValue={todayStr()} required className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-indigo-500" />
+            {tab === "tags" && (
+              <div className="space-y-6 fade-in pb-12">
+                <div className="flex items-center justify-between mb-6">
+                  <button onClick={() => setTab("menu")} className="text-orange-600 font-bold flex items-center gap-1">← Menu</button>
+                  <h2 className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} text-lg`}>Minhas Tags ✓⚠️✕C</h2>
+                </div>
+                <div className={`${modoEscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-100'} rounded-3xl p-6 border shadow-sm`}>
+                   <form onSubmit={e => { e.preventDefault(); const newTag = e.target.newTag.value.trim(); if(newTag && !tags.includes(newTag)){ setTags([...tags, newTag]); e.target.reset(); } }} className="flex gap-3 mb-6"><input name="newTag" placeholder="Nova Tag (Ex: Uber)" className={`w-full ${modoEscuro ? 'bg-slate-800' : 'bg-slate-50'} rounded-2xl px-5 py-4 font-semibold outline-none ${modoEscuro ? 'text-white' : 'text-slate-800'} focus:ring-2 focus:ring-orange-500`} required /><button type="submit" className="bg-orange-500 text-white font-black text-xl w-14 rounded-2xl active:scale-95 transition-transform">+</button></form>
+                   <div className="space-y-3">
+                     {tags.map(tag => (
+                        <div key={tag} className={`${modoEscuro ? 'bg-slate-800' : 'bg-slate-50'} p-4 rounded-xl flex items-center justify-between text-sm`}><span className={`font-bold ${modoEscuro ? 'text-slate-300' : 'text-slate-700'}`}>{tag}</span><button onClick={() => if(confirm('Apagar tag?')) setTags(tags.filter(t => t !== tag))} className="text-slate-400 hover:text-red-500">✕</button></div>
+                     ))}
+                   </div>
+                </div>
               </div>
-              <label className="flex items-center gap-3 p-4 bg-white cursor-pointer"><input type="checkbox" name="cartao" className="w-5 h-5 accent-indigo-600 rounded" /><span className="text-sm font-black text-slate-700">No Cartão de Crédito</span></label>
-              <button type="submit" className="w-full py-4 rounded-[16px] bg-slate-900 text-white font-black text-base mt-2 shadow-lg active:scale-95 transition-transform">Registrar</button>
+            )}
+
+            {tab === "totais" && (
+                <div className="space-y-6 pb-12">
+                   <div className="flex items-center justify-center mb-6"><h2 className={`font-black ${modoEscuro ? 'text-white' : 'text-slate-800'} text-lg`}>Visão Geral e Totais ✓⚠️✕C</h2></div>
+                   {/* Performance: Entrada - Saída - Diário - Economizado - C */}
+                   <div className={`${modoEscuro ? 'bg-slate-900' : 'bg-white'} rounded-3xl border ${modoEscuro ? 'border-slate-800' : 'border-slate-100'} p-6 shadow-sm`}>
+                        <div className="flex items-center justify-between mb-4"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><div className={`w-7 h-7 rounded-full bg-emerald-400 text-emerald-950 flex items-center justify-center`}>✓</div> Performance Ent.-Saída-Diário-Econ.-C</p><div className="flex gap-1.5"><div className="w-5 h-5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-600 flex items-center justify-center text-[9px] font-black">✓</div><div className="w-5 h-5 rounded-full bg-red-100 border border-red-300 text-red-600 flex items-center justify-center text-[9px] font-black">↗</div><div className="w-5 h-5 rounded-full bg-purple-100 border border-purple-300 text-purple-600 flex items-center justify-center text-[9px] font-black">{Icons.D}</div><div className="w-5 h-5 rounded-full bg-emerald-100 border border-emerald-300 text-emerald-600 flex items-center justify-center text-[9px] font-black">E</div><div className="w-5 h-5 rounded-full bg-red-100 border border-red-300 text-red-600 flex items-center justify-center text-[9px] font-black">{Icons.C}</div></div></div>
+                        <div className="flex justify-between items-center mb-4"><span className={`text-4xl font-black ${economizadoValor >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{fmt(Math.abs(economizadoValor))}</span><p className={`text-sm font-medium ${economizadoValor >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>{economizadoValor >= 0 ? 'Sobrou dinheiro ✓' : 'Estourou orçamento ✕'}</p></div>
+                        <div className="flex justify-between items-center"><p className={`text-[10px] font-black text-slate-400`}>{fmt(metaAteHoje)} (Ideal até hoje)</p><p className={`text-xs font-bold ${economizadoValor >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>{percentualEconomizado}% acima do ideal ✓⚠️✕C</p></div>
+                   </div>
+
+                   {/* Custo de vida: Saída + D + C */}
+                   <div className={`${modoEscuro ? 'bg-slate-900' : 'bg-white'} rounded-3xl border ${modoEscuro ? 'border-slate-800' : 'border-slate-100'} p-6 shadow-sm`}>
+                        <div className="flex items-center justify-between mb-4"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><div className={`w-7 h-7 rounded-full bg-red-100 text-red-600 flex items-center justify-center`}>↗</div> Custo de vida Saída+D+C</p><div className="flex gap-1.5"><div className="w-5 h-5 rounded-full bg-red-100 border border-red-300 text-red-600 flex items-center justify-center text-[9px] font-black">↗</div><div className="w-5 h-5 rounded-full bg-purple-100 border border-purple-300 text-purple-600 flex items-center justify-center text-[9px] font-black">{Icons.D}</div><div className="w-5 h-5 rounded-full bg-red-100 border border-red-300 text-red-600 flex items-center justify-center text-[9px] font-black">{Icons.C}</div></div></div>
+                        <div className="flex justify-between items-center mb-2"><span className={`text-4xl font-black ${renda >= custosFixos + metaInvestimento ? 'text-emerald-500' : 'text-red-500'}`}>{fmt(custosFixos + metaInvestimento)}</span><p className={`text-xs font-bold ${renda >= custosFixos + metaInvestimento ? 'text-emerald-500' : 'text-red-500'}`}>{renda >= custosFixos + metaInvestimento ? 'Dentro da renda ✓' : 'Acima da renda ✕'}</p></div>
+                        <p className={`text-[10px] font-black text-slate-400`}>Fixo+Meta. Total mensal: {fmt(renda)}</p>
+                   </div>
+
+                   {/* Diário médio: D/27 */}
+                   <div className={`${modoEscuro ? 'bg-slate-900' : 'bg-white'} rounded-3xl border ${modoEscuro ? 'border-slate-800' : 'border-slate-100'} p-6 shadow-sm`}>
+                        <div className="flex items-center justify-between mb-4"><p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1.5"><div className={`w-7 h-7 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center`}>{Icons.D}</div> Diário médio D/27</p><div className="flex gap-1.5"><div className="w-5 h-5 rounded-full bg-purple-100 border border-purple-300 text-purple-600 flex items-center justify-center text-[9px] font-black">{Icons.D}</div></div></div>
+                        <div className="flex justify-between items-center"><span className={`text-4xl font-black ${diarioAjustado < 0 ? 'text-red-500' : (modoEscuro ? 'text-white' : 'text-slate-800')}`}>{fmt(diarioAjustado)}</span><div className={`text-[10px] font-bold text-slate-400 gap-1 text-right`}>{fmt(diarioIdeal)}/dia (Ideal original)<br/>/{diasRestantes} dias restantes</div></div>
+                   </div>
+                </div>
+            )}
+          </div>
+
+          <div className={`fixed bottom-0 left-0 right-0 ${modoEscuro ? 'bg-slate-950' : 'bg-white'} border-t ${modoEscuro ? 'border-slate-800' : 'border-slate-100'} flex justify-around p-3 pb-8 shadow-[0_-4px_20px_rgba(0,0,0,0.02)]`}>
+            <button onClick={() => setTab('resumo')} className={`flex flex-col items-center gap-1 transition-colors ${tab === 'resumo' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Saldos}<span className="text-[9px] font-bold">Saldos✓</span></button>
+            <button onClick={() => setTab('totais')} className={`flex flex-col items-center gap-1 transition-colors ${tab === 'totais' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Totais}<span className="text-[9px] font-bold">Totais⚠️</span></button>
+            <button onClick={() => setModal("lancamento")} className="w-12 h-12 bg-slate-900 rounded-2xl flex items-center justify-center text-white -mt-8 shadow-lg active:scale-90 transition-transform">{Icons.Plus}</button>
+            <button onClick={() => setTab('tags')} className={`flex flex-col items-center gap-1 transition-colors ${tab === 'tags' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Tags}<span className="text-[9px] font-bold">Tags✕</span></button>
+            <button onClick={() => setTab('menu')} className={`flex flex-col items-center gap-1 transition-colors ${tab === 'menu' || tab === 'previsao' ? 'tab-active' : 'tab-inactive'}`}>{Icons.Menu}<span className="text-[9px] font-bold">MenuC</span></button>
+          </div>
+
+          <BottomSheet title="Check-in Diário ✓⚠️✕C" isOpen={modal === 'lancamento'} onClose={() => setModal(null)} modoEscuro={modoEscuro}>
+            <form onSubmit={e => {
+              e.preventDefault(); const fd = new FormData(e.target);
+              handleAddLancamento({ descricao: fd.get('descricao'), tag: fd.get('tag'), valor: fd.get('valor'), data: fd.get('data'), cartao: fd.get('cartao') === 'on' });
+            }} className="space-y-4">
+              <div><input name="descricao" autoFocus required placeholder="Descrição do Gasto✓⚠️✕C" className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-800'} rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-orange-500`} /></div>
+              <div>
+                <select name="tag" className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-800'} rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-orange-500 cursor-pointer`}>
+                  {tags.map(tag => <option key={tag} value={tag}>{tag}✓⚠️✕C</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input name="valor" type="number" step="0.01" required placeholder="Valor R$ 0,00✓⚠️✕C" className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-800'} rounded-2xl px-5 py-4 font-black outline-none focus:ring-2 focus:ring-orange-500`} />
+                <input name="data" type="date" defaultValue={todayStr()} required className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-800'} rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-orange-500`} />
+              </div>
+              <label className={`flex items-center gap-3 p-4 border ${modoEscuro ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-white'} rounded-2xl cursor-pointer active:bg-slate-50`}>
+                <input type="checkbox" name="cartao" className="w-5 h-5 accent-orange-600 rounded" />
+                <span className={`text-sm font-bold ${modoEscuro ? 'text-white' : 'text-slate-700'}`}>Pagar no Cartão de Crédito✓⚠️✕C</span>
+              </label>
+              <button type="submit" className="w-full py-4 rounded-2xl bg-slate-900 text-white font-black text-base active:scale-95 transition-transform">Registrar Gasto✓⚠️✕C</button>
             </form>
           </BottomSheet>
 
-          <BottomSheet title="Simulador" isOpen={modal === 'simulador'} onClose={() => {setModal(null); setValorSimulacao("");}}>
+          <BottomSheet title="🔮 Simulador de Compra" isOpen={modal === 'simulador'} onClose={() => {setModal(null); setValorSimulacao("");}} modoEscuro={modoEscuro}>
             <div className="space-y-6">
-              <input type="number" value={valorSimulacao} onChange={(e) => setValorSimulacao(e.target.value)} placeholder="Valor da Compra R$ 0,00" className="w-full bg-indigo-50/50 rounded-2xl px-5 py-4 text-indigo-900 font-black text-2xl outline-none focus:ring-2 focus:ring-indigo-500" />
-              <div className="bg-slate-50 rounded-[24px] p-5">
-                <p className="text-xs font-black text-slate-400 uppercase mb-2">Limite cairá para:</p>
-                <p className={`text-4xl font-black ${(diarioAjustado - (parseFloat(valorSimulacao||0)/diasRestantes)) < 0 ? 'text-red-500' : 'text-slate-800'}`}>{fmt(diarioAjustado - (parseFloat(valorSimulacao||0) / diasRestantes))}</p>
+              <input type="number" value={valorSimulacao} onChange={(e) => setValorSimulacao(e.target.value)} placeholder="Valor da Compra R$ 0,00🔮" className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-indigo-50/50 text-indigo-900'} border ${modoEscuro ? 'border-slate-700' : 'border-indigo-100'} rounded-2xl px-5 py-4 font-black text-2xl outline-none focus:ring-2 focus:ring-indigo-500`} />
+              <div className={`${modoEscuro ? 'bg-slate-800' : 'bg-slate-50'} rounded-[24px] p-5 border ${modoEscuro ? 'border-slate-700' : 'border-slate-100'}`}>
+                <p className={`text-[10px] font-black text-slate-400 uppercase tracking-widest mb-2`}>Limite diário cairá para:✓⚠️✕C</p>
+                <p className={`text-3xl font-black ${(diarioAjustado - (parseFloat(valorSimulacao||0)/diasRestantes)) < 0 ? 'text-red-500' : (modoEscuro ? 'text-white' : 'text-slate-800')}`}>{fmt(diarioAjustado - (parseFloat(valorSimulacao||0) / diasRestantes))}</p>
               </div>
-              <button onClick={() => setModal(null)} className="w-full py-4 rounded-[16px] bg-indigo-600 text-white font-black text-base active:scale-95 transition-transform">Entendi</button>
+              <button onClick={() => setModal(null)} className="w-full py-4 rounded-2xl bg-indigo-600 text-white font-black text-base active:scale-95 transition-transform">Entendi🔮</button>
             </div>
           </BottomSheet>
 
-          <BottomSheet title="Adicionar Gasto Fixo" isOpen={modal === 'add_prev'} onClose={() => setModal(null)}>
-            <form onSubmit={(e) => {
+          <BottomSheet title="Adicionar Gasto Mensal✓⚠️✕C" isOpen={modal === 'add_prev'} onClose={() => setModal(null)} modoEscuro={modoEscuro}>
+            <form onSubmit={e => {
               e.preventDefault(); const fd = new FormData(e.target); handleAddPrev({ nome: fd.get('nome'), valor: fd.get('valor') });
             }} className="space-y-4">
-              <input name="nome" autoFocus required placeholder="Nome do Gasto" className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-indigo-500" />
-              <input name="valor" type="number" step="0.01" required placeholder="Valor R$ 0,00" className="w-full bg-slate-50 rounded-2xl px-5 py-4 font-black outline-none focus:ring-2 focus:ring-indigo-500" />
-              <button type="submit" className="w-full py-4 rounded-[16px] bg-slate-900 text-white font-black text-base mt-2 shadow-lg active:scale-95 transition-transform">Adicionar</button>
+              <div><input name="nome" autoFocus required placeholder="Nome do Gasto (Ex: Alimentação)✓⚠️✕C" className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-800'} rounded-2xl px-5 py-4 font-semibold outline-none focus:ring-2 focus:ring-orange-500`} /></div>
+              <div><input name="valor" type="number" step="0.01" required placeholder="Valor Médio R$ 0,00✓⚠️✕C" className={`w-full ${modoEscuro ? 'bg-slate-800 text-white' : 'bg-slate-50 text-slate-800'} rounded-2xl px-5 py-4 font-black outline-none focus:ring-2 focus:ring-orange-500`} /></div>
+              <button type="submit" className="w-full py-4 rounded-2xl bg-slate-900 text-white font-black text-base active:scale-95 transition-transform">Adicionar✓⚠️✕C</button>
             </form>
           </BottomSheet>
         </div>
